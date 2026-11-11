@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const {
   SCALE_PREFIX,
   XWAYLAND_FLAG,
+  isNativeWayland,
   resolveXWaylandScale,
   shouldForceXWayland,
   xwaylandLaunchFlags,
@@ -142,4 +143,11 @@ test("an explicit --force-device-scale-factor wins", () => {
     const flags = xwaylandLaunchFlags([`${SCALE_PREFIX}2`], run);
     assert.deepEqual(flags, [XWAYLAND_FLAG]);
   });
+});
+
+test("isNativeWayland is true only on Linux started with the wayland ozone platform", () => {
+  assert.equal(isNativeWayland({ platform: "linux", ozonePlatform: "wayland" }), true);
+  assert.equal(isNativeWayland({ platform: "linux", ozonePlatform: "x11" }), false);
+  assert.equal(isNativeWayland({ platform: "linux", ozonePlatform: "" }), false);
+  assert.equal(isNativeWayland({ platform: "darwin", ozonePlatform: "wayland" }), false);
 });
