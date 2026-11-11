@@ -57,7 +57,7 @@ class GnomeGlobalShortcutsPortal {
     this.bus = null;
     this.connecting = null;
     this.sessionHandle = null;
-    this.callback = null;
+    this.onShortcutEvent = null;
     this.available = false;
     this.activationListener = null;
     this.deactivationListener = null;
@@ -127,13 +127,49 @@ class GnomeGlobalShortcutsPortal {
   }
 
   async registerKeybinding(preferredTrigger, callback) {
+    const shortcut = {
+      id: this.shortcutId,
+      description: i18nMain.t(this.descriptionKey),
+      trigger: preferredTrigger,
+    };
+    const { status, error } = await this._bind([shortcut], (shortcutId, phase) => {
+      if (shortcutId === this.shortcutId) callback?.(undefined, phase);
+    });
+    if (status === REGISTRATION.BOUND) {
+      debugLogger.log(`[GnomeGlobalShortcutsPortal] ${this.shortcutId} shortcut registered`);
+    } else if (error) {
+      debugLogger.log(
+        `[GnomeGlobalShortcutsPortal] Failed to register ${this.shortcutId} shortcut:`,
+        error.message
+      );
+    }
+    return status;
+  }
+
+  // Binds every shortcut in one portal session, replacing any earlier session.
+  // shortcuts: [{ id, description, trigger }] where trigger is in the portal's
+  // "CTRL+ALT+d" format. onEvent(shortcutId, "down" | "up") fires on press and
+  // release. Resolves to a Map of id -> trigger the desktop actually assigned
+  // (the user may pick a different key in the portal dialog); throws otherwise.
+  async bindShortcuts(shortcuts, onEvent) {
+    const { status, bound, error } = await this._bind(shortcuts, onEvent);
+    if (status === REGISTRATION.BOUND) return bound;
+    throw error ?? new Error(`Global Shortcuts portal binding ${status}`);
+  }
+
+  async _bind(shortcuts, onEvent) {
     const unregistering = this.unregisterKeybinding();
     const generation = this.generation;
     await unregistering;
-    if (generation !== this.generation) return REGISTRATION.SUPERSEDED;
-    if (!(await this.init())) return REGISTRATION.FAILED;
-    if (generation !== this.generation) return REGISTRATION.SUPERSEDED;
-    this.callback = callback;
+    if (generation !== this.generation) return { status: REGISTRATION.SUPERSEDED };
+    if (!(await this.init())) {
+      return {
+        status: REGISTRATION.FAILED,
+        error: new Error("Global Shortcuts portal unavailable"),
+      };
+    }
+    if (generation !== this.generation) return { status: REGISTRATION.SUPERSEDED };
+    this.onShortcutEvent = onEvent;
 
     try {
       const sessionToken = this._newToken();
@@ -153,58 +189,58 @@ class GnomeGlobalShortcutsPortal {
       if (!sessionHandle) throw new Error("Portal did not return a session handle");
       if (generation !== this.generation) {
         await this._closeSession(sessionHandle);
-        return REGISTRATION.SUPERSEDED;
+        return { status: REGISTRATION.SUPERSEDED };
       }
       this.sessionHandle = sessionHandle;
 
       await this._listenForShortcutEvents(generation);
       // The unregister that superseded this registration already closed its session.
-      if (generation !== this.generation) return REGISTRATION.SUPERSEDED;
+      if (generation !== this.generation) return { status: REGISTRATION.SUPERSEDED };
       const bindRequestToken = this._newToken();
       const result = await this._request(
         "BindShortcuts",
         "oa(sa{sv})sa{sv}",
         [
           sessionHandle,
-          [
-            [
-              this.shortcutId,
-              vardict([
-                ["description", "s", i18nMain.t(this.descriptionKey)],
-                ["preferred_trigger", "s", preferredTrigger],
-              ]),
-            ],
-          ],
+          shortcuts.map(({ id, description, trigger }) => [
+            id,
+            vardict([
+              ["description", "s", description],
+              ["preferred_trigger", "s", trigger],
+            ]),
+          ]),
           "",
           vardict([["handle_token", "s", bindRequestToken]]),
         ],
         bindRequestToken
       );
-      if (generation !== this.generation) return REGISTRATION.SUPERSEDED;
-      const shortcuts = readDict(result).get("shortcuts") || [];
-      if (!shortcuts.some(([id]) => id === this.shortcutId)) {
-        throw new Error(`Portal did not bind the ${this.shortcutId} shortcut`);
-      }
-
-      debugLogger.log(`[GnomeGlobalShortcutsPortal] ${this.shortcutId} shortcut registered`);
-      return REGISTRATION.BOUND;
-    } catch (err) {
-      debugLogger.log(
-        `[GnomeGlobalShortcutsPortal] Failed to register ${this.shortcutId} shortcut:`,
-        err.message
+      if (generation !== this.generation) return { status: REGISTRATION.SUPERSEDED };
+      const bound = new Map(
+        (readDict(result).get("shortcuts") || []).map(([id, props]) => [
+          id,
+          readDict(props).get("trigger_description") || "",
+        ])
       );
-      if (generation !== this.generation) return REGISTRATION.SUPERSEDED;
+      const missing = shortcuts.filter(({ id }) => !bound.has(id)).map(({ id }) => id);
+      if (missing.length > 0) {
+        throw new Error(`Portal did not bind: ${missing.join(", ")}`);
+      }
+      return { status: REGISTRATION.BOUND, bound };
+    } catch (err) {
+      if (generation !== this.generation) return { status: REGISTRATION.SUPERSEDED, error: err };
       await this.unregisterKeybinding();
-      return err.portalResponse === USER_CANCELLED_RESPONSE
-        ? REGISTRATION.DECLINED
-        : REGISTRATION.FAILED;
+      const status =
+        err.portalResponse === USER_CANCELLED_RESPONSE
+          ? REGISTRATION.DECLINED
+          : REGISTRATION.FAILED;
+      return { status, error: err };
     }
   }
 
   async unregisterKeybinding() {
     this.generation += 1;
     this._removeShortcutListeners();
-    this.callback = null;
+    this.onShortcutEvent = null;
     if (!this.sessionHandle || !this.bus) return;
 
     const sessionHandle = this.sessionHandle;
@@ -242,14 +278,10 @@ class GnomeGlobalShortcutsPortal {
       "Deactivated"
     );
     this.activationListener = ([sessionHandle, shortcutId]) => {
-      if (sessionHandle === this.sessionHandle && shortcutId === this.shortcutId) {
-        this.callback?.(undefined, "down");
-      }
+      if (sessionHandle === this.sessionHandle) this.onShortcutEvent?.(shortcutId, "down");
     };
     this.deactivationListener = ([sessionHandle, shortcutId]) => {
-      if (sessionHandle === this.sessionHandle && shortcutId === this.shortcutId) {
-        this.callback?.(undefined, "up");
-      }
+      if (sessionHandle === this.sessionHandle) this.onShortcutEvent?.(shortcutId, "up");
     };
     bus.signals.on(activationSignal, this.activationListener);
     bus.signals.on(deactivationSignal, this.deactivationListener);
