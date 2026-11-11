@@ -39,6 +39,7 @@ function runStartup({ lockAvailable, hidden, extraArgs = [], expectExit = false 
       shouldForceXWayland: () => false,
       xwaylandLaunchFlags: () => ["--ozone-platform=x11"],
     },
+    "./src/helpers/hardenedEgress": { setupHardenedEgress: () => false },
     "./src/helpers/hotkeyRepeatGate": { createHotkeyRepeatGate() {} },
     "./src/helpers/linuxDesktopName": { getLinuxDesktopName: () => "open-whispr.desktop" },
     "./src/helpers/linuxGpuCompositing": { shouldDisableGpuCompositing: () => false },
