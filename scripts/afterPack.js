@@ -11,7 +11,9 @@
 //    --no-sandbox where the Chromium sandbox cannot work (AppImage/tar.gz
 //    on distros that restrict unprivileged user namespaces).
 // 3. Fails the build if required binaries (ffmpeg-static, ps-list vendor exe,
-//    onnx worker script) are missing from app.asar.unpacked/.
+//    onnx worker script) are missing from app.asar.unpacked/. Cloud-only builds
+//    (electron-builder.cloud-only.cjs) leave out FFmpeg and ONNX Runtime on
+//    purpose, so those two checks are skipped there.
 // 4. Fails the build if a ggml library sits beside whisper-server in bin/.
 
 const fs = require("fs");
@@ -341,6 +343,11 @@ function verifyWindowsLlamaRuntime(binDir) {
   }
 }
 
+// Set by electron-builder.cloud-only.cjs through extraMetadata.
+function isCloudOnlyBuild(context) {
+  return context.packager?.config?.extraMetadata?.openwhisprBuild?.cloudOnly === true;
+}
+
 function verifyUnpackedBinaries(context) {
   const unpackedDir = path.join(resolveResourcesDir(context), "app.asar.unpacked");
   const unpackedModulesDir = path.join(unpackedDir, "node_modules");
@@ -352,14 +359,15 @@ function verifyUnpackedBinaries(context) {
     "ffmpeg-static",
     isWindows ? "ffmpeg.exe" : "ffmpeg"
   );
-  if (!fs.existsSync(ffmpegPath)) {
+  const cloudOnly = isCloudOnlyBuild(context);
+  if (!cloudOnly && !fs.existsSync(ffmpegPath)) {
     throw new Error(
       `afterPack: missing ${ffmpegPath} — ffmpeg-static was not unpacked from app.asar (asarUnpack/packaging failure); the packed app cannot spawn FFmpeg`
     );
   }
 
   const onnxWorkerPath = path.join(unpackedDir, "src", "workers", "onnxWorker.js");
-  if (!fs.existsSync(onnxWorkerPath)) {
+  if (!cloudOnly && !fs.existsSync(onnxWorkerPath)) {
     throw new Error(
       `afterPack: missing ${onnxWorkerPath} — src/workers was not unpacked from app.asar (asarUnpack/packaging failure); the ONNX utility process would crash-loop in the packed app`
     );
@@ -433,3 +441,4 @@ exports.verifyWindowsFastPaste = verifyWindowsFastPaste;
 exports.verifyNoGgmlBesideWhisperServer = verifyNoGgmlBesideWhisperServer;
 exports.verifyWindowsLlamaRuntime = verifyWindowsLlamaRuntime;
 exports.verifyRegistryPinned = verifyRegistryPinned;
+exports.isCloudOnlyBuild = isCloudOnlyBuild;
