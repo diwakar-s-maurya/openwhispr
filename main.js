@@ -36,7 +36,8 @@ const {
 } = require("electron");
 // Hardened Flatpak build: the only way out is the host's filtering proxy
 // (OW_PROXY_SOCKET). Must run before anything loads ws or opens a window.
-require("./src/helpers/hardenedEgress").setupHardenedEgress({ app, session });
+const hardenedEgress = require("./src/helpers/hardenedEgress");
+hardenedEgress.setupHardenedEgress({ app, session });
 const path = require("path");
 const http = require("http");
 const tls = require("tls");
@@ -1632,7 +1633,8 @@ async function startApp() {
   installManagedNetworkGuard({
     app,
     session,
-    isAllowed: (url) => ipcHandlers.isProductNetworkAllowed(url),
+    isAllowed: (url) =>
+      hardenedEgress.isEgressAllowed(url) && ipcHandlers.isProductNetworkAllowed(url),
   });
   await managedDevicePolicy.start();
   const effectivePolicyReady = ipcHandlers.refreshEffectivePolicy();

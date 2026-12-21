@@ -155,3 +155,18 @@ test("setup does nothing without OW_PROXY_SOCKET", () => {
   app.commandLine = { appendSwitch: () => assert.fail("no switches") };
   assert.equal(egress.setupHardenedEgress({ app, session: {}, env: {} }), false);
 });
+
+test("the check main.js's managed-network guard runs allows all until setup, then listed hosts", () => {
+  const unlisted = "https://auth.openwhispr.com/api/get-session";
+  assert.equal(egress.isEgressAllowed(unlisted), true);
+
+  const app = new EventEmitter();
+  app.commandLine = { appendSwitch() {} };
+  app.whenReady = () => new Promise(() => {});
+  // No interface has 192.0.2.1 (TEST-NET-1): the bridge fails to listen and leaves nothing open.
+  const env = { OW_PROXY_SOCKET: "/nonexistent/proxy.sock", HTTPS_PROXY: "http://192.0.2.1:18080" };
+  assert.equal(egress.setupHardenedEgress({ app, session: {}, env, logger: { error() {} } }), true);
+
+  assert.equal(egress.isEgressAllowed(unlisted), false);
+  assert.equal(egress.isEgressAllowed("https://api.anthropic.com/v1/messages"), true);
+});

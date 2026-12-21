@@ -115,6 +115,14 @@ function installWebSocketProxy(proxyUrl, { wsModuleId = "ws" } = {}) {
   return ProxiedWebSocket;
 }
 
+// Electron keeps one onBeforeRequest listener per session, and main.js's
+// managed-network guard installs its own after these, so it must ask this too.
+let isEgressActive = false;
+
+function isEgressAllowed(url) {
+  return !isEgressActive || isAllowedRequestUrl(url);
+}
+
 function installSessionGuards(targetSession, { logger = console } = {}) {
   targetSession.webRequest.onBeforeRequest({ urls: ["*://*/*"] }, (details, callback) => {
     if (isAllowedRequestUrl(details.url)) return callback({});
@@ -142,6 +150,7 @@ function installSessionGuards(targetSession, { logger = console } = {}) {
 function setupHardenedEgress({ app, session, env = process.env, logger = console }) {
   const socketPath = env.OW_PROXY_SOCKET;
   if (!socketPath) return false;
+  isEgressActive = true;
   const proxyUrl = env.HTTPS_PROXY || "http://127.0.0.1:18080";
   const { port, hostname } = new URL(proxyUrl);
 
@@ -167,6 +176,7 @@ module.exports = {
   ALLOWED_HOSTS,
   isAllowedHost,
   isAllowedRequestUrl,
+  isEgressAllowed,
   isLoopbackHost,
   installSessionGuards,
   installWebSocketProxy,
