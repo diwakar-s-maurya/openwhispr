@@ -12,7 +12,8 @@ test("cloud-only build leaves local inference engines and models out of resource
   for (const pattern of [
     "whisper-cpp-*",
     "whisper-server-*",
-    "llama-server-*",
+    "llama/**",
+    "parakeet-coreml-*",
     "sherpa-onnx-*",
     "qdrant-*",
     "all-MiniLM-L6-v2/**/*",

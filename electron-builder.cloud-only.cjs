@@ -17,7 +17,8 @@ const base = require("./electron-builder.json");
 const LOCAL_INFERENCE_RESOURCES = new Set([
   "whisper-cpp-*",
   "whisper-server-*",
-  "llama-server-*",
+  "llama/**",
+  "parakeet-coreml-*",
   "sherpa-onnx-*",
   "qdrant-*",
   "all-MiniLM-L6-v2/**/*",
