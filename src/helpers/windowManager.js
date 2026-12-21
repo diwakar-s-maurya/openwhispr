@@ -1,4 +1,5 @@
 const { app, screen, BrowserWindow, dialog, ipcMain } = require("electron");
+const { isNativeWayland } = require("./xwayland");
 const debugLogger = require("./debugLogger");
 const tokenStore = require("./tokenStore");
 const accountScopeBinding = require("./accountScopeBinding");
@@ -133,6 +134,9 @@ class WindowManager {
     this._cachedActivationMode = "tap";
     this._floatingIconAutoHide = false;
     this._panelStartPosition = "bottom-right";
+    this._waylandPlacementHint = isNativeWayland({
+      ozonePlatform: app?.commandLine?.getSwitchValue?.("ozone-platform"),
+    });
     this._activeHorizontalDirection = null;
     this._mainWindowInteractive = false;
     this._idleScreenFollowTimer = null;
@@ -209,7 +213,7 @@ class WindowManager {
       // after it renders the normal app; fresh onboarding keeps it active.
       this.setOnboardingActive(true);
       this.endOnboardingDemo();
-      this.mainWindow.setTitle(i18nMain.t("window.voiceRecorderTitle"));
+      this.mainWindow.setTitle(this._getMainWindowTitle());
       this.enforceMainWindowOnTop();
       this._notifyMainWindowHorizontalDirection();
     });
@@ -1460,7 +1464,17 @@ class WindowManager {
         this._moveMainWindowTo(newPos, display, currentDisplay);
         this.agentWindow?.refit();
       }
+      // Native Wayland ignores the position above; the title tells the compositor.
+      if (this._waylandPlacementHint) this.mainWindow.setTitle(this._getMainWindowTitle());
     }
+  }
+
+  // Under native Wayland the compositor places windows, not the app, so the
+  // title carries the panel position (e.g. "Voice Recorder [bottom-left]") for
+  // a compositor-side helper such as a KWin script to read.
+  _getMainWindowTitle() {
+    const title = i18nMain.t("window.voiceRecorderTitle");
+    return this._waylandPlacementHint ? `${title} [${this._panelStartPosition}]` : title;
   }
 
   setHotkeyListeningMode(enabled) {
@@ -2868,7 +2882,7 @@ class WindowManager {
     }
 
     if (this.mainWindow && !this.mainWindow.isDestroyed()) {
-      this.mainWindow.setTitle(i18nMain.t("window.voiceRecorderTitle"));
+      this.mainWindow.setTitle(this._getMainWindowTitle());
     }
   }
 

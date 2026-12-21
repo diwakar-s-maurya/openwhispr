@@ -46,6 +46,7 @@ function loadWindowManager() {
     "./meetingNotificationDestination": {},
     "./linuxWindowInputRegion": {},
     "./linuxSession": { getLinuxSessionInfo: () => ({ isWayland: false }) },
+    "./xwayland": { isNativeWayland: () => false },
     "./win32WindowShape": {},
     "./externalUrlOpener": {},
     "./hotkeyManager": Stub,
