@@ -103,9 +103,13 @@ test("two batch stops before the final recorder event finalize the delivered aud
   };
   manager.createBatchRecorder({ getTracks: () => [] }, { recorder, chunks: [] });
 
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   assert.equal(manager.stopRecording(), true);
-  assert.equal(recorder.state, "inactive");
   assert.equal(manager.stopRecording(), false);
+  // The recorder runs on for the stop tail before it stops.
+  t.mock.timers.tick(400);
+  t.mock.timers.reset();
+  assert.equal(recorder.state, "inactive");
   assert.deepEqual(finalized, []);
 
   recorder.ondataavailable({ data: new Blob(["final audio"]) });
