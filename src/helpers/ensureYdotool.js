@@ -3,6 +3,7 @@ const os = require("os");
 const { execFile } = require("child_process");
 const { promisify } = require("util");
 const execFileAsync = promisify(execFile);
+const { PortalInputSession } = require("./portalInput");
 const { dialog } = require("electron");
 const { getLinuxSessionInfo } = require("./linuxSession");
 
@@ -80,6 +81,9 @@ async function detectNixOS() {
 
 async function ensureYdotool() {
   if (process.platform !== "linux") return;
+  // Pastes go through the desktop portal (portalInput.js); a sandbox has no
+  // ydotool or /dev/uinput to set up.
+  if (PortalInputSession.shouldUse()) return;
 
   const sessionType = (process.env.XDG_SESSION_TYPE || "").toLowerCase();
   if (sessionType !== "wayland" && !process.env.WAYLAND_DISPLAY) return;
