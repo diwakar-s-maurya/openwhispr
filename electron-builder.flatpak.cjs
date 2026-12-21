@@ -1,8 +1,8 @@
 // Hardened Flatpak build (local.surface.OpenWhispr): the cloud-only build with
-// no auto-updater, no publish feed, no bundled .env, and only the portal paste
-// helper from resources/bin (the sandbox has no uinput, X11 or /dev/input for
-// the others). Packaged as a plain directory; packaging/flatpak/ turns that
-// into the Flatpak.
+// no publish feed, no bundled .env, and only the portal paste helper from
+// resources/bin (the sandbox has no uinput, X11 or /dev/input for the others).
+// The auto-updater stays off on its own: on Linux it runs only in an AppImage.
+// Packaged as a plain directory; packaging/flatpak/ turns that into the Flatpak.
 //
 //   npm run build:linux:flatpak
 const cloudOnly = require("./electron-builder.cloud-only.cjs");
@@ -21,11 +21,6 @@ function flatpakResource(resource) {
 module.exports = {
   ...cloudOnly,
   publish: null,
-  files: [...cloudOnly.files, "!**/node_modules/electron-updater/**"],
   extraResources: cloudOnly.extraResources.map(flatpakResource).filter(Boolean),
   linux: { ...cloudOnly.linux, target: ["dir"] },
-  extraMetadata: {
-    ...cloudOnly.extraMetadata,
-    openwhisprBuild: { ...cloudOnly.extraMetadata.openwhisprBuild, updater: false },
-  },
 };
