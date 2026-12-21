@@ -251,6 +251,9 @@ import {
 } from "./dictationStreamingRouting";
 import { selectedFourierBatch } from "./fourierPilotSelection";
 
+// How long recording continues after a stop (see stopRecording).
+const RECORDING_STOP_TAIL_MS = 400;
+
 const REASONING_CACHE_TTL = 30000; // 30 seconds
 // A server-side rollout change (a provider switched on or rolled back) must
 // reach a long-running app without a restart.
@@ -2333,9 +2336,16 @@ class AudioManager {
       return true;
     }
     if (this.mediaRecorder?.state === "recording") {
-      this.mediaRecorder.stop();
+      // Keep recording briefly after the stop: a Bluetooth headset delivers its
+      // mic audio 100-300 ms late, so stopping on the keypress cuts off the last
+      // word. A second stop inside the tail is refused; a cancel still discards.
       // The recorder becomes inactive before its final audio and stop events arrive.
       this._batchStopRequested = true;
+      const recorder = this.mediaRecorder;
+      this._stopTailTimer = setTimeout(() => {
+        this._stopTailTimer = null;
+        if (recorder.state === "recording") recorder.stop();
+      }, RECORDING_STOP_TAIL_MS);
       return true;
     }
     if (this.isRecording && !this.isStreaming) {
@@ -2381,6 +2391,8 @@ class AudioManager {
   }
 
   cancelRecording() {
+    clearTimeout(this._stopTailTimer);
+    this._stopTailTimer = null;
     this._cancelActivationCapture(this._takeActivationCapture());
     this.micRecovery.stop();
     if (this._rotatingBatchRecorder) {
